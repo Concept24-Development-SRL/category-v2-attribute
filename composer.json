@@ -1,6 +1,6 @@
 {
     "name": "concept24/category-v2-attribute",
-    "description": "A Laravel Nova field.",
+    "description": "CMS Category Attribute field",
     "keywords": [
         "laravel",
         "nova"
