@@ -18,49 +18,38 @@ class CategoryV2Attribute extends Field
 
     public function options($model=null)
     {
-       
+
         $groups = AttributeGroup::with('attributes')->whereHas('attributes', function ($query) use ($model) {
             $query->where('category_id', $model->id)->orWhere('category_id', $model->parent_id)
-                  ->orWhereNull('category_id');
+                ->orWhereNull('category_id');
         })->get();
-      
-        $options = collect();
-        $attributes_selected = collect();
 
-        $attributesCat = collect();
         $selectedGroups = [];
-        if ($model && $model->attributes_filters)
-        {
-            $attributes_filters = collect($model->attributes_filters)->map(function($row) {
-                return (object) $row;
-            });
-            
-            $attributesCat = isset($attributes_filters['id']->attributes) ? collect($attributes_filters['id']->attributes) : [];
-
-            $selectedGroups = isset($model->attributes_filters['tree_grouped_attributes']) ? $model->attributes_filters['tree_grouped_attributes'] : [];
+        if ($model && $model->attributes_filters) {
+            $selectedGroups = $model->attributes_filters['tree_grouped_attributes'] ?? [];
         }
 
-        foreach($groups as $group){
-            $array = [];
+        $options = collect();
+        foreach ($groups as $group) {
             $array = [
-                'id'=>null,
-                'group_id'=>$group->id,
+                'id' => null,
+                'group_id' => $group->id,
                 'label' => ucfirst(strtolower($group->name)),
                 'children' => [],
             ];
+
             //Se afiseaza doar atributele care au alocata categoria curenta sau cele care nu au nicio categorie alocata
-            $attributes = $group->attributes->filter(function ($attribute) use ($model){
+            $attributes = $group->attributes->filter(function ($attribute) use ($model) {
                 return $attribute->category_id == $model->id || $attribute->category_id == null || $attribute->category_id == $model->parent_id;
             });
-          
-            foreach($attributes as $att)
-            {
-                $array['children'][]=[
-                    'id'=>$att->id,
-                    'group_id'=>$group->id,
+
+            foreach ($attributes as $att) {
+                $array['children'][] = [
+                    'id' => $att->id,
+                    'group_id' => $group->id,
                     'label' => strtolower($att->name),
-                    'prefix'=>$att->prefix,
-                    'sufix'=>$att->sufix,
+                    'prefix' => $att->prefix,
+                    'sufix' => $att->sufix,
                 ];
             }
 
@@ -68,47 +57,43 @@ class CategoryV2Attribute extends Field
         } //endforeach
 
         $selectedGroupsIds = [];
-        if ($selectedGroups)
-        {
-            foreach ($selectedGroups as $selectedGroup)
-            {
-                $group = AttributeGroup::find($selectedGroup['group_id']);
-                if($group)
-                {
-                    $array_fill = [];
-                    $array_fill = [
-                        'id'=>null,
-                        'group_id'=>$group->id,
-                        'label' => ucfirst(strtolower($group->name)),
-                        'children' => $selectedGroup['children'],
-                    ];
-                    $selectedGroupsIds[$group->id] = $group->id;
-                }
-                if(!empty($array_fill))
-                    $attributes_selected->push($array_fill);
+        $attributesSelected = collect();
+
+        foreach ($selectedGroups as $selectedGroup) {
+            $group = AttributeGroup::find($selectedGroup['group_id']);
+
+            if (!$group) {
+                continue;
             }
-        }
-        foreach ($options as $option)
-        {
-            if (!isset($selectedGroupsIds[$option['group_id']]))
-            {
-                $option['children'] = [];
-                $attributes_selected->push($option);
-            }
-        }
-        $defaultProps = [
-            'children'=>'children',
-            'label'=>'label',
-        ];
-        //dd($attributes_selected->toArray());
-        return
-            $this->withMeta([
-                'options'=>$options->toArray(),
-                'defaultProps'=> $defaultProps,
-                'attributes_selected' => $attributes_selected->toArray(),
-                'filters_selected' => [],
-                'display_values' => $model?$model->attributes_filters:[],
+
+            $selectedGroupsIds[$group->id] = $group->id;
+            $attributesSelected->push([
+                'id' => null,
+                'group_id' => $group->id,
+                'label' => ucfirst(strtolower($group->name)),
+                'children' => $selectedGroup['children'],
             ]);
+        }
+
+        foreach ($options as $option) {
+            if (isset($selectedGroupsIds[$option['group_id']])) {
+                continue;
+            }
+
+            $option['children'] = [];
+            $attributesSelected->push($option);
+        }
+
+        return $this->withMeta([
+            'options' => $options->toArray(),
+            'defaultProps' => [
+                'children' => 'children',
+                'label' => 'label',
+            ],
+            'attributes_selected' => $attributesSelected->toArray(),
+            'filters_selected' => [],
+            'display_values' => $model ? $model->attributes_filters : [],
+        ]);
     }
 
     /**
@@ -122,27 +107,24 @@ class CategoryV2Attribute extends Field
      */
     protected function fillAttributeFromRequest(NovaRequest $request,$requestAttribute, $model,$attribute)
     {
-        $formValues = json_decode($request->$requestAttribute,true);
+        $formValues = json_decode($request->$requestAttribute, true);
+
+        if (!$formValues || !count($formValues)){
+            return;
+        }
 
         $fieldValue = [];
-
-        if (!$formValues || !count($formValues))
-            return;
         $treeAttributes = [];
         $treeGroupedAttributes = [];
-        $treeFilters = isset($formValues['filters'])?$formValues['filters']:[];
-        foreach($formValues as $type=>$values){
-            foreach($values as $val){
+        foreach ($formValues as $type => $values) {
+            foreach ($values as $val) {
                 $type = strtolower($type);
                 if ($type == 'filters')
                     $fieldValue[$type][] = $val['id'];
 
-                if ($type == 'attributes')
-                {
-                    if (isset($val['children']) && count($val['children']) > 0)
-                    {
-                        foreach ($val['children'] as $child)
-                        {
+                if ($type == 'attributes') {
+                    if (isset($val['children']) && count($val['children']) > 0) {
+                        foreach ($val['children'] as $child) {
                             $fieldValue[$type][] = $child['id'];
                             $treeAttributes[] = $child;
                         }
@@ -151,13 +133,13 @@ class CategoryV2Attribute extends Field
                 }
             } //endforeach
         } //endforeach
-       
+
         $data = [
-            'tree'=>[
-                'filters' => $treeFilters,
+            'id' => $fieldValue,
+            'tree' => [
+                'filters' => $formValues['filters'] ?? [],
                 'attributes' => $treeAttributes,
             ],
-            'id' => $fieldValue,
             'tree_grouped_attributes' => $treeGroupedAttributes,
         ];
 
