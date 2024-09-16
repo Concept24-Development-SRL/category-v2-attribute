@@ -1,17 +1,17 @@
 <template>
-    <field-wrapper>
+    <FieldWrapper>
         <div class="py-6 px-0 w-full" :class="fieldClasses">
             <slot name="field"></slot>
             <help-text class="help-text mt-2" v-if="showHelpText"> {{ field.helpText }} </help-text>
         </div>
-    </field-wrapper>
+    </FieldWrapper>
 </template>
 
 <script>
-import { HandlesValidationErrors } from 'laravel-nova'
+// import { HandlesValidationErrors } from 'laravel-nova'
 
 export default {
-    mixins: [HandlesValidationErrors],
+    // mixins: [HandlesValidationErrors],
 
     props: {
         field: { type: Object, required: true },

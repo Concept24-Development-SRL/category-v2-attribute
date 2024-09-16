@@ -1,23 +1,30 @@
 <template>
-    <full-width-field :field="field" :errors="errors" :show-help-text="showHelpText">
-        <template slot="field">
+    <FullWidthField :field="field" :errors="errors" :show-help-text="showHelpText" full-width-content="true">
+        <template #field >
+
             <div class="flex bg-grey-lighter w-full">
                 <div class="flex-1 text-grey-darker text-center bg-grey-light px-4 py-2 m-2">
                     <div class="border-b border-40 py-2 m-2 w-full text-left">{{ __('Lista Atribute') }}</div>
                     <div>
                         <el-input placeholder="Filter keyword" v-model="filterText">
                         </el-input>
-                        <el-tree class="filter-tree" :data="field.options" :props="field.defaultProps"
-                            :filter-node-method="filterNode" draggable="false" ref="tree">
-                            <span class="custom-tree-node w-full" slot-scope="{ node, data }">
-                                <span class="float-left">{{ node.label }}</span>
-                                <span v-if="data.id > 0" class="float-right">
-                                    <el-button type="text" @click="() => addAttribute(data, node)">
-                                        <i class="fas fa-plus-circle"></i>
-                                    </el-button>
-                                </span>
-                            </span>
-                        </el-tree>
+                        <div class="custom-tree-container">
+                            <el-tree  :data="field.options" :props="field.defaultProps"
+                                :filter-node-method="filterNode" draggable="false" ref="tree">
+                                <template #default="{ node, data }">
+                                    <span class=" custom-tree-node w-full">
+                                        <span >{{ node.label }}</span>
+                                        <template v-if="data.id > 0"  >
+                                            <el-button  size="small"type="text" class="ml-3 w-10" @click="() => addAttribute(data, node)">
+                                                <span class="w-5">
+                                                    <svg  xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free 6.6.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2024 Fonticons, Inc.--><path d="M3.9 54.9C10.5 40.9 24.5 32 40 32l432 0c15.5 0 29.5 8.9 36.1 22.9s4.6 30.5-5.2 42.5L320 320.9 320 448c0 12.1-6.8 23.2-17.7 28.6s-23.8 4.3-33.5-3l-64-48c-8.1-6-12.8-15.5-12.8-25.6l0-79.1L9 97.3C-.7 85.4-2.8 68.8 3.9 54.9z"/></svg>
+                                                </span>
+                                            </el-button>
+                                        </template>
+                                    </span>
+                                </template>
+                            </el-tree>
+                        </div>
                     </div>
                 </div>
                 <div class="flex-1 text-grey-darker text-center bg-grey-light px-4 py-2 m-2">
@@ -25,17 +32,23 @@
 
                     <el-tree :data="field.attributes_selected" :props="field.defaultProps" draggable="true"
                         :allow-drop="allowDrop" @node-drag-end="handleDragEnd" icon-class="fas fa-sort" default-expand-all>
-                        <span class="custom-tree-node w-full" slot-scope="{ node, data }">
-                            <span class="float-left"><i class="fas fa-sort"></i> {{ node.label }}</span>
-                            <span v-if="data.id > 0" class="float-right">
-                                <el-button type="text" @click="() => addToFilter(node, data)">
-                                    <i class="fas fa-filter"></i>
-                                </el-button>
-                                <el-button type="text" @click="() => removeAttribute(node, data)">
-                                    <i class="fas fa-times-circle"></i>
-                                </el-button>
+                        <template #default="{ node, data }">
+                            <span class="custom-tree-node w-full" >
+                                <span class="float-left"><i class="fas fa-sort"></i> {{ node.label }}</span>
+                                <span v-if="data.id > 0" class="float-right">
+                                    <el-button type="text" @click="() => addToFilter(node, data)">
+                                        <span class="w-5">
+                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free 6.6.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2024 Fonticons, Inc.--><path d="M3.9 54.9C10.5 40.9 24.5 32 40 32l432 0c15.5 0 29.5 8.9 36.1 22.9s4.6 30.5-5.2 42.5L320 320.9 320 448c0 12.1-6.8 23.2-17.7 28.6s-23.8 4.3-33.5-3l-64-48c-8.1-6-12.8-15.5-12.8-25.6l0-79.1L9 97.3C-.7 85.4-2.8 68.8 3.9 54.9z"/></svg>
+                                        </span>
+                                    </el-button>
+                                    <el-button type="text" @click="() => removeAttribute(node, data)">
+                                         <span class="w-5">
+                                            <svg  xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free 6.6.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2024 Fonticons, Inc.--><path d="M256 48a208 208 0 1 1 0 416 208 208 0 1 1 0-416zm0 464A256 256 0 1 0 256 0a256 256 0 1 0 0 512zM175 175c-9.4 9.4-9.4 24.6 0 33.9l47 47-47 47c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l47-47 47 47c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-47-47 47-47c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-47 47-47-47c-9.4-9.4-24.6-9.4-33.9 0z"/></svg>
+                                         </span>
+                                    </el-button>
+                                </span>
                             </span>
-                        </span>
+                        </template>
 
                     </el-tree>
 
@@ -44,38 +57,106 @@
                     <div class="border-b border-40 py-2 m-2 w-full text-left">{{ __('Filtre') }}</div>
                     <el-tree :data="field.filters_selected" :props="field.defaultProps" draggable="true"
                         :allow-drop="allowDrop" @node-drag-end="handleDragEnd" icon-class="fas fa-sort" default-expand-all>
-                        <span class="custom-tree-node w-full" slot-scope="{ node, data }">
-                            <span class="float-left"><i class="fas fa-sort"></i> {{ node.label }}</span>
-                            <span v-if="data.id > 0" class="float-right">
-                                <el-button type="text" @click="() => removeAttribute(node, data)">
-                                    <i class="fas fa-times-circle"></i>
-                                </el-button>
+                        <template #default="{ node, data }">
+                            <span class="custom-tree-node w-full" >
+                                <span class="float-left"><i class="fas fa-sort"></i> {{ node.label }}</span>
+                                <span v-if="data.id > 0" class="float-right">
+                                    <el-button type="text" @click="() => removeAttribute(node, data)">
+                                       <span class="w-5">
+                                        <svg  xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free 6.6.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2024 Fonticons, Inc.--><path d="M256 48a208 208 0 1 1 0 416 208 208 0 1 1 0-416zm0 464A256 256 0 1 0 256 0a256 256 0 1 0 0 512zM175 175c-9.4 9.4-9.4 24.6 0 33.9l47 47-47 47c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l47-47 47 47c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-47-47 47-47c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-47 47-47-47c-9.4-9.4-24.6-9.4-33.9 0z"/></svg>
+                                       </span>
+                                    </el-button>
+                                </span>
                             </span>
-                        </span>
+                        </template>
                     </el-tree>
                 </div>
             </div>
         </template>
-    </full-width-field>
+    </FullWidthField>
 </template>
 
 <script>
-import { FormField, HandlesValidationErrors } from 'laravel-nova'
-import draggable from 'vuedraggable'
-
+import { DependentFormField, HandlesValidationErrors } from 'laravel-nova'
+import { VueDraggableNext } from 'vue-draggable-next'
+import FullWidthField from "./FullWidthField.vue";
+import {
+    Check,
+    Delete,
+    Edit,
+    Message,
+    Search,
+    Star,
+} from '@element-plus/icons-vue'
 export default {
-    mixins: [FormField, HandlesValidationErrors],
+
+    mixins: [DependentFormField, HandlesValidationErrors],
 
     props: ['resourceName', 'resourceId', 'field'],
 
     components: {
-        draggable,
+        FullWidthField,
+        draggable: VueDraggableNext,
     },
 
     data() {
         return {
             filterText: '',
-            init_filters_selected: []
+            init_filters_selected: [],
+            defaultProps: {
+                children: 'children',
+                label: 'label',
+            },
+            data :[
+                {
+                    id: 1,
+                    label: 'Level one 1',
+                    children: [
+                        {
+                            id: 4,
+                            label: 'Level two 1-1',
+                            children: [
+                                {
+                                    id: 9,
+                                    label: 'Level three 1-1-1',
+                                },
+                                {
+                                    id: 10,
+                                    label: 'Level three 1-1-2',
+                                },
+                            ],
+                        },
+                    ],
+                },
+                {
+                    id: 2,
+                    label: 'Level one 2',
+                    children: [
+                        {
+                            id: 5,
+                            label: 'Level two 2-1',
+                        },
+                        {
+                            id: 6,
+                            label: 'Level two 2-2',
+                        },
+                    ],
+                },
+                {
+                    id: 3,
+                    label: 'Level one 3',
+                    children: [
+                        {
+                            id: 7,
+                            label: 'Level two 3-1',
+                        },
+                        {
+                            id: 8,
+                            label: 'Level two 3-2',
+                        },
+                    ],
+                },
+            ]
         };
     },
 
@@ -84,7 +165,9 @@ export default {
             this.$refs.tree.filter(val);
         }
     },
-
+    created () {
+        // this.setInitialValue();
+    },
     methods: {
         /*
          * Set the initial, internal value for the field.
@@ -258,7 +341,9 @@ export default {
 .el-tree-node__label {
     font-size: 15px;
 }
-
+.dark .custom-tree-node svg{
+    fill:#fff;
+}
 .custom-tree-node {
     flex: 1;
     display: flex;
