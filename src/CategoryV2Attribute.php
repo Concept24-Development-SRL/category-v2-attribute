@@ -16,13 +16,19 @@ class CategoryV2Attribute extends Field
      */
     public $component = 'category-v2-attribute';
 
-    public function options($model=null)
+    public function options($model = null)
     {
-
-        $groups = AttributeGroup::with('attributes')->whereHas('attributes', function ($query) use ($model) {
-            $query->where('category_id', $model->id)->orWhere('category_id', $model->parent_id)
-                ->orWhereNull('category_id');
-        })->get();
+        $groups = AttributeGroup::with([
+            'attributes' => function ($query) {
+                $query->orderBy('order');
+            }])
+            ->whereHas('attributes', function ($query) use ($model) {
+                $query->where('category_id', $model->id)
+                    ->orWhere('category_id', $model->parent_id)
+                    ->orWhereNull('category_id');
+            })
+            ->orderBy('order')
+            ->get();
 
         $selectedGroups = [];
         if ($model && $model->attributes_filters) {
@@ -60,7 +66,7 @@ class CategoryV2Attribute extends Field
         $attributesSelected = collect();
 
         foreach ($selectedGroups as $selectedGroup) {
-            $group = AttributeGroup::find($selectedGroup['group_id']);
+            $group = $groups->firstWhere('id', $selectedGroup['group_id']);
 
             if (!$group) {
                 continue;
