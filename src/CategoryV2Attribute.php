@@ -4,6 +4,7 @@ namespace Concept24\CategoryV2Attribute;
 
 use App\Modules\Catalog\Models\Attribute;
 use App\Modules\Catalog\Models\AttributeGroup;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Nova\Fields\Field;
 use Laravel\Nova\Http\Requests\NovaRequest;
 
@@ -18,17 +19,20 @@ class CategoryV2Attribute extends Field
 
     public function options($model = null)
     {
-        $groups = AttributeGroup::with([
+        $cacheKey = 'attribute_groups_' . ($model ? $model->id : 'default');
+        $groups = Cache::flexible($cacheKey, [5, 86400], function () use ($model) {
+            return AttributeGroup::with([
             'attributes' => function ($query) {
                 $query->orderBy('order');
             }])
             ->whereHas('attributes', function ($query) use ($model) {
                 $query->where('category_id', $model->id)
-                    ->orWhere('category_id', $model->parent_id)
-                    ->orWhereNull('category_id');
+                ->orWhere('category_id', $model->parent_id)
+                ->orWhereNull('category_id');
             })
             ->orderBy('order')
             ->get();
+        });
 
         $selectedGroups = [];
         if ($model && $model->attributes_filters) {
