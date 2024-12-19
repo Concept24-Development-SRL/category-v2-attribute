@@ -127,10 +127,15 @@ class CategoryV2Attribute extends Field
         $treeAttributes = [];
         $treeGroupedAttributes = [];
         foreach ($formValues as $type => $values) {
-            foreach ($values as $val) {
+            foreach ($values as $index => $val) {
                 $type = strtolower($type);
-                if ($type == 'filters')
+                if ($type == 'filters'){
                     $fieldValue[$type][] = $val['id'];
+
+                    if (!array_key_exists( 'checked', $val )){
+                        $formValues['filters'][$index]['checked'] = false;
+                    }
+                }
 
                 if ($type == 'attributes') {
                     if (isset($val['children']) && count($val['children']) > 0) {
