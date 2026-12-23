@@ -4,6 +4,7 @@ namespace Concept24\CategoryV2Attribute;
 
 use App\Modules\Catalog\Models\Attribute;
 use App\Modules\Catalog\Models\AttributeGroup;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Laravel\Nova\Fields\Field;
 use Laravel\Nova\Http\Requests\NovaRequest;
@@ -17,22 +18,51 @@ class CategoryV2Attribute extends Field
      */
     public $component = 'category-v2-attribute';
 
+    /**
+     * Categoria și toți strămoșii ei (părinte, bunic etc.): o categorie de nivel 3+ moștenește atributele
+     * setate pe categoria rădăcină.
+     *
+     * @return list<int>
+     */
+    public static function categoryIds($model = null): array
+    {
+        $categoryIds = [];
+        $ancestor    = $model;
+        while ($ancestor) {
+            $categoryIds[] = $ancestor->id;
+            $ancestor      = $ancestor->loadMissing('parent')->parent;
+        }
+
+        return $categoryIds;
+    }
+
+    /**
+     * Grupurile de atribute cu atributele pe care le poate primi categoria: cele fără categorie sau setate pe
+     * categorie ori pe un strămoș. Un atribut fără grup nu se poate alege. Folosit de câmp și de MCP (CategoryWriter).
+     */
+    public static function assignableGroups(array $categoryIds): Collection
+    {
+        return AttributeGroup::with([
+            'attributes' => function ($query) {
+                $query->orderBy('order_column');
+            }])
+            ->whereHas('attributes', function ($query) use ($categoryIds) {
+                $query->whereIn('category_id', $categoryIds)
+                    ->orWhereNull('category_id');
+            })
+            ->orderBy('order_column')
+            ->get()
+            ->each(fn (AttributeGroup $group) => $group->setRelation('attributes', $group->attributes->filter(
+                fn ($attribute) => $attribute->category_id == null || in_array($attribute->category_id, $categoryIds)
+            )->values()));
+    }
+
     public function options($model = null)
     {
-        $cacheKey = 'attribute_groups_' . ($model ? $model->id : 'default');
-        $groups = Cache::flexible($cacheKey, [5, 86400], function () use ($model) {
-            return AttributeGroup::with([
-            'attributes' => function ($query) {
-                $query->orderBy('order');
-            }])
-            ->whereHas('attributes', function ($query) use ($model) {
-                $query->where('category_id', $model->id)
-                ->orWhere('category_id', $model->parent_id)
-                ->orWhereNull('category_id');
-            })
-            ->orderBy('order')
-            ->get();
-        });
+        $categoryIds = self::categoryIds($model);
+
+        $cacheKey = 'attribute_groups_'.($model ? $model->id : 'default');
+        $groups   = Cache::flexible($cacheKey, [5, 86400], fn () => self::assignableGroups($categoryIds));
 
         $selectedGroups = [];
         if ($model && $model->attributes_filters) {
@@ -42,45 +72,41 @@ class CategoryV2Attribute extends Field
         $options = collect();
         foreach ($groups as $group) {
             $array = [
-                'id' => null,
+                'id'       => null,
                 'group_id' => $group->id,
-                'label' => ucfirst(strtolower($group->name)),
+                'label'    => ucfirst(strtolower($group->name)),
                 'children' => [],
             ];
 
-            //Se afiseaza doar atributele care au alocata categoria curenta sau cele care nu au nicio categorie alocata
-            $attributes = $group->attributes->filter(function ($attribute) use ($model) {
-                return $attribute->category_id == $model->id || $attribute->category_id == null || $attribute->category_id == $model->parent_id;
-            });
-
-            foreach ($attributes as $att) {
+            // atributele sunt deja filtrate pe categorie și strămoși (assignableGroups)
+            foreach ($group->attributes as $att) {
                 $array['children'][] = [
-                    'id' => $att->id,
+                    'id'       => $att->id,
                     'group_id' => $group->id,
-                    'label' => strtolower($att->name),
-                    'prefix' => $att->prefix,
-                    'sufix' => $att->sufix,
+                    'label'    => strtolower($att->name),
+                    'prefix'   => $att->prefix,
+                    'sufix'    => $att->sufix,
                 ];
             }
 
             $options->push($array);
-        } //endforeach
+        } // endforeach
 
-        $selectedGroupsIds = [];
+        $selectedGroupsIds  = [];
         $attributesSelected = collect();
 
         foreach ($selectedGroups as $selectedGroup) {
             $group = $groups->firstWhere('id', $selectedGroup['group_id']);
 
-            if (!$group) {
+            if (! $group) {
                 continue;
             }
 
             $selectedGroupsIds[$group->id] = $group->id;
             $attributesSelected->push([
-                'id' => null,
+                'id'       => null,
                 'group_id' => $group->id,
-                'label' => ucfirst(strtolower($group->name)),
+                'label'    => ucfirst(strtolower($group->name)),
                 'children' => $selectedGroup['children'],
             ]);
         }
@@ -95,44 +121,77 @@ class CategoryV2Attribute extends Field
         }
 
         return $this->withMeta([
-            'options' => $options->toArray(),
+            'options'      => $options->toArray(),
             'defaultProps' => [
                 'children' => 'children',
-                'label' => 'label',
+                'label'    => 'label',
             ],
             'attributes_selected' => $attributesSelected->toArray(),
-            'filters_selected' => [],
-            'display_values' => $model ? $model->attributes_filters : [],
+            'filters_selected'    => [],
+            'display_values'      => $model ? $model->attributes_filters : [],
         ]);
     }
 
     /**
      * Hydrate the given attribute on the model based on the incoming request.
-     *
-     * @param  \Laravel\Nova\Http\Requests\NovaRequest  $request
-     * @param  string  $requestAttribute
-     * @param  object  $model
-     * @param  string  $attribute
-     * @return void
      */
-    protected function fillAttributeFromRequest(NovaRequest $request,$requestAttribute, $model,$attribute)
+    protected function fillAttributeFromRequest(NovaRequest $request, string $requestAttribute, object $model, string $attribute): void
     {
         $formValues = json_decode($request->$requestAttribute, true);
 
-        if (!$formValues || !count($formValues)){
+        if (! $formValues || ! count($formValues)) {
             return;
         }
 
-        $fieldValue = [];
-        $treeAttributes = [];
+        $model->attributes_filters = self::valueFromForm($formValues);
+    }
+
+    /**
+     * Filtrele bifate ale unei categorii (caseta de lângă filtru, separată de prezența lui în listă).
+     *
+     * @param  array<string, mixed>|null  $value  `attributes_filters`
+     * @return list<int>
+     */
+    public static function checkedFilterIds(?array $value): array
+    {
+        return collect($value['tree']['filters'] ?? [])
+            ->filter(fn ($filter) => is_array($filter) && filter_var($filter['checked'] ?? false, FILTER_VALIDATE_BOOLEAN))
+            ->map(fn (array $filter) => (int) $filter['id'])->values()->all();
+    }
+
+    /**
+     * `attributes_filters` cu bifele date; orice refacere a listei de filtre le reia de aici, altfel s-ar pierde.
+     *
+     * @param  array<string, mixed>  $value
+     * @param  list<int>  $ids
+     * @return array<string, mixed>
+     */
+    public static function withCheckedFilters(array $value, array $ids): array
+    {
+        foreach ($value['tree']['filters'] ?? [] as $i => $filter) {
+            $value['tree']['filters'][$i]['checked'] = in_array((int) $filter['id'], $ids, true);
+        }
+
+        return $value;
+    }
+
+    /**
+     * Valoarea salvată în `site_categories.attributes_filters` din selecția formularului:
+     * `{filters: [items], attributes: [grupuri cu children]}`. Aceeași formulă pentru CMS și MCP (CategoryWriter),
+     * ca o categorie salvată pe oricare cale să aibă exact același JSON.
+     */
+    public static function valueFromForm(array $formValues): array
+    {
+        $fieldValue            = [];
+        $treeAttributes        = [];
         $treeGroupedAttributes = [];
         foreach ($formValues as $type => $values) {
             foreach ($values as $index => $val) {
                 $type = strtolower($type);
-                if ($type == 'filters'){
+                if ($type == 'filters') {
                     $fieldValue[$type][] = $val['id'];
 
-                    if (!array_key_exists( 'checked', $val )){
+                    if (! array_key_exists('checked', $val)) {
                         $formValues['filters'][$index]['checked'] = false;
                     }
                 }
@@ -141,23 +200,23 @@ class CategoryV2Attribute extends Field
                     if (isset($val['children']) && count($val['children']) > 0) {
                         foreach ($val['children'] as $child) {
                             $fieldValue[$type][] = $child['id'];
-                            $treeAttributes[] = $child;
+                            $treeAttributes[]    = $child;
                         }
                         $treeGroupedAttributes[] = $val;
                     }
                 }
-            } //endforeach
-        } //endforeach
+            } // endforeach
+        } // endforeach
 
         $data = [
-            'id' => $fieldValue,
+            'id'   => $fieldValue,
             'tree' => [
-                'filters' => $formValues['filters'] ?? [],
+                'filters'    => $formValues['filters'] ?? [],
                 'attributes' => $treeAttributes,
             ],
             'tree_grouped_attributes' => $treeGroupedAttributes,
         ];
 
-        $model->attributes_filters = $data;
+        return $data;
     }
 }
