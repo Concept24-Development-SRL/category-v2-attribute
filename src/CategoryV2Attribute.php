@@ -42,15 +42,18 @@ class CategoryV2Attribute extends Field
      */
     public static function assignableGroups(array $categoryIds): Collection
     {
+        // coloana de ordine a magazinului: `order_column` sau, pe platforma veche, `order`
+        $orderColumn = (new AttributeGroup)->sortable['order_column_name'] ?? 'order_column';
+
         return AttributeGroup::with([
-            'attributes' => function ($query) {
-                $query->orderBy('order_column');
+            'attributes' => function ($query) use ($orderColumn) {
+                $query->orderBy($orderColumn);
             }])
             ->whereHas('attributes', function ($query) use ($categoryIds) {
                 $query->whereIn('category_id', $categoryIds)
                     ->orWhereNull('category_id');
             })
-            ->orderBy('order_column')
+            ->orderBy($orderColumn)
             ->get()
             ->each(fn (AttributeGroup $group) => $group->setRelation('attributes', $group->attributes->filter(
                 fn ($attribute) => $attribute->category_id == null || in_array($attribute->category_id, $categoryIds)
@@ -135,7 +138,7 @@ class CategoryV2Attribute extends Field
     /**
      * Hydrate the given attribute on the model based on the incoming request.
      */
-    protected function fillAttributeFromRequest(NovaRequest $request, string $requestAttribute, object $model, string $attribute): void
+    protected function fillAttributeFromRequest(NovaRequest $request, $requestAttribute, $model, $attribute): void
     {
         $formValues = json_decode($request->$requestAttribute, true);
 
